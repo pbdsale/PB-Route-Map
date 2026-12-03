@@ -201,9 +201,9 @@ export default function App() {
       const loadedSettings = normalizeWorkspaceSettings(bundle.workspace?.settings);
       setBaseLayer(loadedSettings.defaultBaseLayer);
       setShowLabels(loadedSettings.defaultShowLabels);
-      setGroups(bundle.groups);
-      setLocations(bundle.locations);
-      setRoutes(bundle.routes);
+      setGroups(bundle.groups || []);
+      setLocations(bundle.locations || []);
+      setRoutes(bundle.routes || []);
       setLastSyncedAt(bundle.lastSyncedAt);
       setSnapshots(snaps);
       setPendingSyncCount(pending.length);
@@ -322,9 +322,9 @@ export default function App() {
       setWorkspace({ ...data.workspace, settings: serverSettings });
       setBaseLayer(serverSettings.defaultBaseLayer);
       setShowLabels(serverSettings.defaultShowLabels);
-      setGroups(data.groups);
-      setLocations(data.locations);
-      setRoutes(data.routes);
+      setGroups(data.groups || []);
+      setLocations(data.locations || []);
+      setRoutes(data.routes || []);
       setActiveRouteId(data.routes[0]?.id || null);
       setSelectedLocationId(null);
       setSelectedRouteId(null);

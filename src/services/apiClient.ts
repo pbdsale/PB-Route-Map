@@ -1,6 +1,6 @@
 import { AuthUser, UserRole } from '../types/auth';
 import { MapGroup, MapLocation, MapRoute, WorkspaceMeta, WorkspaceSettings } from '../types/map';
-import { loadLocalBundle, saveLocalBundle } from './offlineDb';
+import { createStarterDataset, loadLocalBundle, saveLocalBundle } from './offlineDb';
 
 // Keep verified Bearer session token strictly in JS memory (never localStorage/sessionStorage)
 let inMemoryToken: string | null = null;
@@ -116,10 +116,10 @@ async function handleStaticFallback<T>(url: string, options: RequestInit): Promi
   if (url.includes('/api/workspace') && method === 'GET') {
     const bundle = await loadLocalBundle();
     return {
-      workspace: bundle.workspace,
-      groups: bundle.groups,
-      locations: bundle.locations,
-      routes: bundle.routes,
+      workspace: bundle.workspace || createStarterDataset().workspace,
+      groups: bundle.groups || [],
+      locations: bundle.locations || [],
+      routes: bundle.routes || [],
     } as unknown as T;
   }
 
