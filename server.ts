@@ -1376,6 +1376,15 @@ app.post('/api/workspace/batch', requireAuth, requireAdmin, (req: AuthedRequest,
   }
 });
 
+app.get('/api/download-source', (_req: Request, res: Response) => {
+  const filePath = path.resolve(__dirname, 'public/pb-route-map-source.tar.gz');
+  if (fs.existsSync(filePath)) {
+    res.download(filePath, 'pb-route-map-source.tar.gz');
+  } else {
+    res.status(404).json({ error: 'Source archive not found.' });
+  }
+});
+
 // Return JSON 404 for unknown /api routes
 app.use('/api', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API route not found.' });
