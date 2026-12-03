@@ -1,0 +1,103 @@
+/**
+ * Phase 0 Security Rules Verification Specification
+ * Covers the Dirty Dozen attack payloads against firestore.rules.
+ */
+
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '1. Unauthenticated workspace write',
+    auth: null,
+    path: '/workspaces/ws_1',
+    operation: 'create',
+    payload: { id: 'ws_1', ownerId: 'attacker', name: 'Evil' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Unverified email location write',
+    auth: { uid: 'user_1', email_verified: false },
+    path: '/workspaces/ws_1/locations/loc_1',
+    operation: 'create',
+    payload: { id: 'loc_1', ownerId: 'user_1', lat: 6.9271, lng: 79.8612 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Identity spoofing on workspace creation',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_spoof',
+    operation: 'create',
+    payload: { id: 'ws_spoof', ownerId: 'victim_uid', name: 'Spoofed' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Ghost shadow field injection',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/locations/loc_shadow',
+    operation: 'create',
+    payload: { id: 'loc_shadow', ownerId: 'user_1', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Orphaned subcollection creation',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/non_existent/groups/grp_1',
+    operation: 'create',
+    payload: { id: 'grp_1', ownerId: 'user_1', workspaceId: 'non_existent' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Cross-tenant subcollection write',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/victim_ws/routes/rt_1',
+    operation: 'create',
+    payload: { id: 'rt_1', ownerId: 'user_1', workspaceId: 'victim_ws' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Path variable ID poisoning',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/locations/invalid$id!@#',
+    operation: 'create',
+    payload: { id: 'invalid$id!@#', ownerId: 'user_1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Out-of-bounds geographic coordinates',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/locations/loc_oob',
+    operation: 'create',
+    payload: { id: 'loc_oob', ownerId: 'user_1', lat: 95.5, lng: 200.1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Array overflow denial of wallet',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/locations/loc_tags',
+    operation: 'create',
+    payload: { id: 'loc_tags', ownerId: 'user_1', tags: Array.from({ length: 20 }, (_, i) => `tag_${i}`) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Immutable ownerId tampering on update',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/locations/loc_1',
+    operation: 'update',
+    payload: { ownerId: 'user_2' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Client-spoofed historical timestamp',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces/ws_1/routes/rt_1',
+    operation: 'create',
+    payload: { id: 'rt_1', ownerId: 'user_1', createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Unfiltered collection list query',
+    auth: { uid: 'user_1', email_verified: true },
+    path: '/workspaces',
+    operation: 'list',
+    query: null,
+    expected: 'PERMISSION_DENIED',
+  },
+];

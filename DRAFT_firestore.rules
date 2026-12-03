@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global Safety Net default-deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isHexColor(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidTagList(tags) {
+      return tags is list &&
+        tags.size() <= 15 &&
+        (tags.size() == 0 || (tags[0] is string && tags[0].size() >= 1 && tags[0].size() <= 40));
+    }
+
+    function isValidWaypointList(waypointIds) {
+      return waypointIds is list &&
+        waypointIds.size() <= 60 &&
+        (waypointIds.size() == 0 || isValidId(waypointIds[0]));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprints (Pillar 2)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'activeWorkspaceId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'activeWorkspaceId', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isValidId(data.activeWorkspaceId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'description', 'defaultLat', 'defaultLng', 'defaultZoom', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'defaultLat', 'defaultLng', 'defaultZoom', 'createdAt', 'updatedAt']) &&
+        data.id == workspaceId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.defaultLat is number && data.defaultLat >= -90 && data.defaultLat <= 90 &&
+        data.defaultLng is number && data.defaultLng >= -180 && data.defaultLng <= 180 &&
+        data.defaultZoom is number && data.defaultZoom >= 1 && data.defaultZoom <= 22 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGroup(data, workspaceId, groupId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'name', 'color', 'visible', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'name', 'color', 'visible', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        data.id == groupId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.workspaceId == workspaceId &&
+        isValidId(data.workspaceId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isHexColor(data.color) &&
+        data.visible is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLocation(data, workspaceId, locationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'workspaceId', 'groupId', 'name', 'notes', 'lat', 'lng', 'icon', 'color', 'tags', 'status', 'repName', 'address', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'groupId', 'name', 'notes', 'lat', 'lng', 'icon', 'color', 'tags', 'status', 'repName', 'address', 'createdAt', 'updatedAt']) &&
+        data.id == locationId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.workspaceId == workspaceId &&
+        isValidId(data.workspaceId) &&
+        isValidId(data.groupId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 32 &&
+        isHexColor(data.color) &&
+        isValidTagList(data.tags) &&
+        data.status in ['active', 'inactive'] &&
+        data.repName is string && data.repName.size() <= 100 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoute(data, workspaceId, routeId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'groupId', 'name', 'color',
+          'strokeWeight', 'dashed', 'travelMode', 'visible', 'autoRoute',
+          'waypointIds', 'encodedPath', 'distanceMeters', 'durationSeconds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'groupId', 'name', 'color',
+          'strokeWeight', 'dashed', 'travelMode', 'visible', 'autoRoute',
+          'waypointIds', 'encodedPath', 'distanceMeters', 'durationSeconds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == routeId &&
+        isValidId(data.id) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.workspaceId == workspaceId &&
+        isValidId(data.workspaceId) &&
+        isValidId(data.groupId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isHexColor(data.color) &&
+        data.strokeWeight is number && data.strokeWeight >= 1 && data.strokeWeight <= 16 &&
+        data.dashed is bool &&
+        data.travelMode in ['DRIVING', 'WALKING', 'BICYCLING', 'TWO_WHEELER', 'DIRECT'] &&
+        data.visible is bool &&
+        data.autoRoute is bool &&
+        isValidWaypointList(data.waypointIds) &&
+        data.encodedPath is string && data.encodedPath.size() <= 200000 &&
+        data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 50000000 &&
+        data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 10000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Users collection (Owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeWorkspaceId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Workspaces collection
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(workspaceId) &&
+        existing().ownerId == request.auth.uid &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'defaultLat', 'defaultLng', 'defaultZoom', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+
+      // Groups subcollection
+      match /groups/{groupId} {
+        allow get: if isValidId(workspaceId) && isValidId(groupId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(groupId) &&
+          isSignedIn() &&
+          isValidGroup(incoming(), workspaceId, groupId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(workspaceId);
+        allow update: if isValidId(workspaceId) &&
+          isValidId(groupId) &&
+          isSignedIn() &&
+          isValidGroup(incoming(), workspaceId, groupId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'visible', 'sortOrder', 'updatedAt']) &&
+          isWorkspaceOwner(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(groupId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Locations subcollection
+      match /locations/{locationId} {
+        allow get: if isValidId(workspaceId) && isValidId(locationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(locationId) &&
+          isSignedIn() &&
+          isValidLocation(incoming(), workspaceId, locationId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(workspaceId);
+        allow update: if isValidId(workspaceId) &&
+          isValidId(locationId) &&
+          isSignedIn() &&
+          isValidLocation(incoming(), workspaceId, locationId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'address', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['address', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'name', 'notes', 'lat', 'lng', 'icon', 'color', 'tags', 'status', 'repName', 'address', 'updatedAt'])
+          ) &&
+          isWorkspaceOwner(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(locationId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      // Routes subcollection
+      match /routes/{routeId} {
+        allow get: if isValidId(workspaceId) && isValidId(routeId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(routeId) &&
+          isSignedIn() &&
+          isValidRoute(incoming(), workspaceId, routeId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isWorkspaceOwner(workspaceId);
+        allow update: if isValidId(workspaceId) &&
+          isValidId(routeId) &&
+          isSignedIn() &&
+          isValidRoute(incoming(), workspaceId, routeId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['waypointIds', 'encodedPath', 'distanceMeters', 'durationSeconds', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'name', 'color', 'strokeWeight', 'dashed', 'travelMode', 'visible', 'autoRoute', 'waypointIds', 'encodedPath', 'distanceMeters', 'durationSeconds', 'updatedAt'])
+          ) &&
+          isWorkspaceOwner(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(routeId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

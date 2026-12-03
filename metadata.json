@@ -1,0 +1,10 @@
+{
+  "name": "PB Route Map",
+  "description": "Interactive route planning and custom location mapping workspace with Excel coordinate import, tag filtering, automatic route overlap detection, grouping, and offline sync.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
